@@ -1,6 +1,6 @@
 name = "DiscreteTensorDerivatives"
 uuid = "7583d466-fd83-4f69-8fbe-5e234170999e"
-version = "0.2.0"
+version = "0.2.1"
 authors = ["Nikolaj Maack Bielefeld"]
 
 [deps]
@@ -8,7 +8,7 @@ LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 NearestNeighbors = "b8a86587-4115-5ab1-83bc-aa920d37bbce"
 
 [compat]
-ConvolutionInterpolations = "1"
+ConvolutionInterpolations = "2"
 LinearAlgebra = "1"
 NearestNeighbors = "0.4"
 julia = "1.10"

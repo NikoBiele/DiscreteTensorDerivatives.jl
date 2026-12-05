@@ -9,6 +9,7 @@ module DiscreteTensorDerivatives
 
 using LinearAlgebra
 using NearestNeighbors
+using SparseArrays
 
 include("coefficients.jl")   # weights a_k from a single point's neighbour offsets
 include("stencils.jl")       # StencilSet: neighbours and weights for every point
@@ -16,7 +17,9 @@ include("gradient.jl")       # ∇⊗Y for fields of any rank
 include("divergence.jl")     # ∇·Y
 include("curl.jl")           # ∇×Y (3D only)
 include("laplacian.jl")      # ∇²Y
+include("matrices.jl")       # ∇ and ∇² of a scalar field as sparse matrices
 
 export StencilSet, minimum_neighbours, gradient, divergence, curl, laplacian
+export gradient_matrix, laplacian_matrix
 
 end

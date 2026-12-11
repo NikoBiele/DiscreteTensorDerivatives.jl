@@ -17,9 +17,9 @@ include("gradient.jl")       # ∇⊗Y for fields of any rank
 include("divergence.jl")     # ∇·Y
 include("curl.jl")           # ∇×Y (3D only)
 include("laplacian.jl")      # ∇²Y
-include("matrices.jl")       # ∇ and ∇² of a scalar field as sparse matrices
+include("matrices.jl")       # ∇, ∇·, ∇× and ∇² as sparse matrices
 
 export StencilSet, minimum_neighbours, gradient, divergence, curl, laplacian
-export gradient_matrix, laplacian_matrix
+export gradient_matrix, divergence_matrix, curl_matrix, laplacian_matrix
 
 end

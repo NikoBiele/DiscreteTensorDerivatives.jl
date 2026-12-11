@@ -6,7 +6,7 @@
 Find the `k` nearest neighbours of every point and compute their stencil
 weights, once, for use by `gradient`, `divergence`, `curl` and `laplacian`.
 
-`points` is an `N × P` matrix with one column per point in `N` dimensions.
+`points` is a `P × N` matrix with one row per point in `N` dimensions.
 
 With `order = 2`, the default, the weights cancel the leading error term,
 which makes `gradient`, `divergence`, `curl` and `laplacian` second-order
@@ -36,37 +36,43 @@ happens when the points lie on a curve or surface instead of filling their
 space.
 
 # Fields
-- `points::Matrix{T}`: the point coordinates, one column per point.
+- `points::Matrix{T}`: the point coordinates, `P × N`, one row per point.
+- `columns::Matrix{T}`: the same coordinates as `N × P`, one column per point, which the neighbour search and the operators read.
 - `neighbours::Vector{Vector{Int}}`: indices of each point's neighbours, nearest first, excluding the point itself: `k` of them, or more where the stencil was grown.
 - `weights::Vector{Vector{T}}`: the weights `a_k` of each point's neighbours, in the same order.
 - `order::Int`: the accuracy order the weights were computed for.
 
 # Example
 ```julia
-points = rand(3, 1000)                   # 1000 random points in the unit cube
+points = rand(1000, 3)                   # 1000 random points in the unit cube, one per row
 stencils = StencilSet(points)            # second order, 38 neighbours per point
 stencils1 = StencilSet(points; order=1)  # first order, 18 neighbours per point
 ```
 """
 struct StencilSet{T<:AbstractFloat}
     points::Matrix{T}
+    columns::Matrix{T}
     neighbours::Vector{Vector{Int}}
     weights::Vector{Vector{T}}
     order::Int
 end
 
 function StencilSet(points::AbstractMatrix{T}; order::Integer = 2,
-                    k::Integer = 2 * minimum_neighbours(size(points, 1), order),
+                    k::Integer = 2 * minimum_neighbours(size(points, 2), order),
                     kmax::Integer = 2k,
                     threaded::Bool = true) where {T<:AbstractFloat}
-    N, npoints = size(points)                    # dimension and number of points
+    npoints, N = size(points)                    # number of points and dimension
+    npoints > N || throw(ArgumentError(
+        "points must be P × N, with one row per point, but it has $npoints rows " *
+        "and $N columns"))
     kmin = minimum_neighbours(N, order)          # neighbours needed to fix all moment conditions
     k >= kmin || throw(ArgumentError("k = $k is below the minimum $kmin for order $order in $N dimensions"))
     k < npoints || throw(ArgumentError("k = $k must be smaller than the number of points ($npoints)"))
     kmax >= k || throw(ArgumentError("kmax = $kmax must be at least k = $k"))
     kgrow = min(kmax, npoints - 1)               # the largest stencil the points allow
 
-    pts = Matrix{T}(points)                      # own a plain copy of the coordinates
+    rows = Matrix{T}(points)                     # own a plain copy, one row per point
+    pts = permutedims(rows)                      # the same with one column per point
     tree = KDTree(pts)                           # spatial tree over the columns, shared read-only by all tasks
 
     neighbours = Vector{Vector{Int}}(undef, npoints)
@@ -127,7 +133,7 @@ function StencilSet(points::AbstractMatrix{T}; order::Integer = 2,
         fill_range!(1:npoints)
     end
 
-    return StencilSet{T}(pts, neighbours, weights, Int(order))
+    return StencilSet{T}(rows, pts, neighbours, weights, Int(order))
 end
 
 # Integer or other non-float coordinates are converted to floating point

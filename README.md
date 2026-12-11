@@ -18,16 +18,17 @@ Build the stencils once for a point cloud, then apply any operator to any field 
 ```julia
 using DiscreteTensorDerivatives                     # load the package
 
-points = rand(3, 5000)                              # 5000 random points in the unit cube, one column per point
+points = rand(5000, 3)                              # 5000 random points in the unit cube, one row per point
 stencils = StencilSet(points)                       # find neighbours and compute weights once (second order by default)
 
-# A vector field v(x) = (x₁x₂, sin x₃, x₁²x₃), one column per point
-v = reduce(hcat, [[p[1] * p[2], sin(p[3]), p[1]^2 * p[3]] for p in eachcol(points)])
+# A vector field v(x) = (x₁x₂, sin x₃, x₁²x₃), one row per point
+x, y, z = eachcol(points)                           # the three coordinates of every point
+v = hcat(x .* y, sin.(z), x .^ 2 .* z)              # 5000 × 3
 
-G = gradient(stencils, v)                           # 3 × 3 × 5000: G[a, j, p] = ∂v_j/∂x_a at point p
+G = gradient(stencils, v)                           # 5000 × 3 × 3: G[p, a, j] = ∂v_j/∂x_a at point p
 D = divergence(stencils, v)                         # length 5000: ∇·v at every point
-C = curl(stencils, v)                               # 3 × 5000: ∇×v at every point
-L = laplacian(stencils, v)                          # 3 × 5000: ∇²v, component by component
+C = curl(stencils, v)                               # 5000 × 3: ∇×v at every point
+L = laplacian(stencils, v)                          # 5000 × 3: ∇²v, component by component
 ```
 
 Every operator also accepts a point index, to evaluate at a single point:
@@ -40,21 +41,39 @@ divergence(stencils, v, 42)                         # a single number: ∇·v at
 Because the gradient of any field is itself a field, derivatives can be chained. For example, the Hessian of a scalar field is the gradient of its gradient:
 
 ```julia
-f = [sin(p[1]) * exp(p[2]) for p in eachcol(points)]  # a scalar field, one value per point
-H = gradient(stencils, gradient(stencils, f))         # 3 × 3 × 5000: H[a, b, p] = ∂²f/∂x_a∂x_b at point p
+f = sin.(x) .* exp.(y)                              # a scalar field, one value per point
+H = gradient(stencils, gradient(stencils, f))       # 5000 × 3 × 3: H[p, a, b] = ∂²f/∂x_a∂x_b at point p
 ```
 
 ## Field layout
 
-Field values always have the point index last, matching the layout of `points`:
+The point index always comes first. `points` is `P × N`, with one row per point in `N` dimensions, and a field has one value per point along its first dimension:
 
 | Field | `values` | `gradient` | `divergence` | `curl` (3D) | `laplacian` |
 |---|---|---|---|---|---|
-| Scalar | `P` | `N × P` | – | – | `P` |
-| Vector | `N × P` | `N × N × P` | `P` | `N × P` | `N × P` |
-| Matrix | `N × m × P` | `N × N × m × P` | `m × P` | `N × m × P` | `N × m × P` |
+| Scalar | `P` | `P × N` | – | – | `P` |
+| Vector | `P × N` | `P × N × N` | `P` | `P × N` | `P × N` |
+| Matrix | `P × N × m` | `P × N × N × m` | `P × m` | `P × N × m` | `P × N × m` |
 
-The gradient puts the derivative index first, so for a vector field `G[a, j, p]` $= \partial v_j / \partial x_a$, which is the transpose of the usual Jacobian. Divergence and curl act on the field's first index, which must therefore equal the spatial dimension `N`.
+The gradient puts the derivative index right after the point index, so for a vector field `G[p, a, j]` $= \partial v_j / \partial x_a$, which is the transpose of the usual Jacobian. Divergence and curl act on the field's first index after the points, which must therefore have length `N`. The Python port [tensorderiv](https://github.com/NikoBiele/tensorderiv) uses the same layout.
+
+## Sparse matrices
+
+Where a field is an unknown, as in an implicit solve or the Jacobian of a nonlinear system, the operators are also available as sparse matrices, built from the same stencils:
+
+```julia
+Gx, Gy, Gz = gradient_matrix(stencils)              # ∂/∂x, ∂/∂y and ∂/∂z, each 5000 × 5000
+Lm = laplacian_matrix(stencils)                     # ∇², 5000 × 5000
+Dm = divergence_matrix(stencils)                    # ∇·, 5000 × 15000
+Cm = curl_matrix(stencils)                          # ∇×, 15000 × 15000 (3D only)
+
+Gx * f ≈ gradient(stencils, f)[:, 1]                # true: ∂f/∂x at every point
+Lm * f ≈ laplacian(stencils, f)                     # true
+Dm * vec(v) ≈ divergence(stencils, v)               # true: a vector field enters as vec(v)
+reshape(Cm * vec(v), :, 3) ≈ curl(stencils, v)      # true
+```
+
+A vector field enters as `vec(v)`, which holds its first component at every point, then the second, and so on. The divergence matrix is therefore the gradient matrices side by side, and `Dm * vec(v)` equals `Gx * v[:, 1] + Gy * v[:, 2] + Gz * v[:, 3]`. For a matrix field, apply a matrix to each slice `v[:, :, j]`.
 
 ## The method
 

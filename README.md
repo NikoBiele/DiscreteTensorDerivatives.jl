@@ -75,6 +75,51 @@ reshape(Cm * vec(v), :, 3) ≈ curl(stencils, v)      # true
 
 A vector field enters as `vec(v)`, which holds its first component at every point, then the second, and so on. The divergence matrix is therefore the gradient matrices side by side, and `Dm * vec(v)` equals `Gx * v[:, 1] + Gy * v[:, 2] + Gz * v[:, 3]`. For a matrix field, apply a matrix to each slice `v[:, :, j]`.
 
+### Solving with boundary conditions
+
+To solve a boundary value problem, give every point one row of a sparse system. An interior point gets its row of the operator matrix, and a boundary point gets a row that states its boundary condition. The example below solves a Poisson problem on a scattered point cloud, with the solution prescribed on the boundary, and compares the result with a known solution.
+
+```julia
+using DiscreteTensorDerivatives                      # stencils and sparse operator matrices
+using LinearAlgebra                                  # Diagonal and norm
+using SparseArrays                                   # sparse direct solver behind the backslash
+
+# Exact solution, used to manufacture the source term and the boundary values
+exact(x, y) = sin(pi * x) * exp(y)                   # u(x, y) = sin(πx) exp(y)
+
+# Solve ∇²u = s on the unit square with u given on the boundary, and return the RMS error
+function solve_poisson(n)
+    coords = range(0.0, 1.0, length = n)             # n coordinates per direction, edges included
+    x = vec(coords * ones(n)')                       # x of every point of an n × n grid
+    y = vec(ones(n) * coords')                       # y of every point
+    on_x = (x .== 0.0) .| (x .== 1.0)                # points on the left and right edges
+    on_y = (y .== 0.0) .| (y .== 1.0)                # points on the bottom and top edges
+    boundary = on_x .| on_y                          # all boundary points
+    interior = .!boundary                            # all remaining points
+
+    h = 1 / (n - 1)                                  # grid spacing
+    shift = (h / 4) .* (2 .* rand(n^2, 2) .- 1)      # random shifts of up to h/4 in each direction
+    x = x .+ interior .* shift[:, 1]                 # move the interior points in x
+    y = y .+ interior .* shift[:, 2]                 # and in y, which leaves a scattered cloud
+    stencils = StencilSet(hcat(x, y))                # neighbours and weights, once
+    Lm = laplacian_matrix(stencils)                  # ∇² as a sparse matrix
+
+    u_exact = exact.(x, y)                           # exact solution at every point
+    A = Diagonal(Float64.(interior)) * Lm +          # interior rows: the equation ∇²u = s
+        Diagonal(Float64.(boundary))                 # boundary rows: u = g
+    b = interior .* ((1 - pi^2) .* u_exact) +        # interior: the source s = ∇²u_exact
+        boundary .* u_exact                          # boundary: the given values g
+    u = A \ b                                        # sparse direct solve
+    return norm(u - u_exact) / sqrt(length(u))       # RMS error over all points
+end
+
+solve_poisson(20)                                    # RMS error on 20 × 20 points
+solve_poisson(40)                                    # about four times smaller
+solve_poisson(80)                                    # and four times smaller again: second order
+```
+
+The error falls by about a factor of four each time the point spacing is halved, as expected of a second-order method. A condition on a derivative can be imposed in the same way, with rows of the gradient matrices in place of the identity rows. Such rows are less robust, however. A gradient row does not involve the value at its own point, so the solution is typically less accurate than with prescribed values.
+
 ## The method
 
 Let $\mathbf{x}_0$ be a point and $\mathbf{x}_k$ its neighbours, with offsets $\Delta\mathbf{x}_k = \mathbf{x}_k - \mathbf{x}_0$ and field differences $\Delta Y_k = Y_k - Y_0$. A Taylor expansion about $\mathbf{x}_0$ gives

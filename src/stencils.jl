@@ -85,7 +85,7 @@ function StencilSet(points::AbstractMatrix{T}; order::Integer = 2,
     # those of the few stencils that are grown. Each point is written by exactly
     # one call, so ranges can run in parallel.
     function fill_range!(range)
-        candidates, _ = knn(tree, pts[:, range], k + 1, true)  # k + 1 nearest per point (itself included), sorted
+        candidates, _ = knn(tree, pts[:, range], k + 1)  # k + 1 nearest per point (itself included), sorted
         workspace = _Workspace{T}(N, k, order)   # scratch arrays for the weights
         dX = Matrix{T}(undef, N, k)              # offset buffer
         for (local_index, i) in enumerate(range)
@@ -153,7 +153,7 @@ _min_independence(::Type{T}) where {T<:AbstractFloat} = max(T(1e-6), sqrt(eps(T)
 function _grow_stencil(tree, pts::Matrix{T}, i::Integer, order::Integer, k::Integer, kmax::Integer,
                        nbrs::Vector{Int}, a::Vector{T}, residual::T) where {T<:AbstractFloat}
     N = size(pts, 1)                                 # dimension
-    candidates, _ = knn(tree, pts[:, i], kmax + 1, true)  # kmax + 1 nearest (itself included), sorted
+    candidates, _ = knn(tree, pts[:, i], kmax + 1)   # kmax + 1 nearest (itself included), sorted
     others = filter(!=(i), candidates)               # the nearest points other than i itself
     fallback = (nbrs, a, residual)                   # the stencil to return if none becomes independent
     fallback_holds = residual <= _max_residual(T)    # whether it satisfies the first two conditions
